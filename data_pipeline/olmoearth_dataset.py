@@ -12,8 +12,13 @@ Channel layout — depends on which sub-folder you downloaded:
       → set n_bands_per_timestep=4  (default)
 
   ``20_sentinel2_l2a_monthly`` (20 m bands resampled to 10 m):
-      Adds B05 B06 B07 B8A B11 B12 — not yet supported by this loader.
+      Adds B05 B06 B07 B8A B11 B12 — needed for 6-band and 10-band modes.
       To get 6 bands (B02/B03/B04/B08/B11/B12), you need both folders.
+
+  Full 10-band TESSERA mode:
+      Native on-disk order B02 B03 B04 B08 B05 B06 B07 B8A B11 B12.
+      Set n_bands_per_timestep=10 and band_indices=TESSERA_BAND_INDICES to
+      reorder into the TESSERA channel order B04 B02 B03 B08 B8A B05 B06 B07 B11 B12.
 
 Spatial: native 2560 m tile = 256×256 px at 10 m; train with 256 px crops.
 Temporal: T=12 fixed monthly composites; DOY = mid-month calendar value.
@@ -41,8 +46,28 @@ _STD_4  = torch.tensor([0.0574, 0.0521, 0.0660, 0.1076])
 # 6-band: B02 B03 B04 B08 B11 B12
 _MEAN_6 = torch.tensor([0.0850, 0.0950, 0.1001, 0.2841, 0.2260, 0.1546])
 _STD_6  = torch.tensor([0.0574, 0.0521, 0.0660, 0.1076, 0.1102, 0.0900])
+# 10-band TESSERA order: B04 B02 B03 B08 B8A B05 B06 B07 B11 B12
+# (matches the Sentinel-2 channel order TESSERA was pretrained with — see the
+#  tessera repo's S2_BAND_MEAN / S2_BAND_STD / HELIOS_SENTINEL2_TESSERA_BANDS.)
+# Values for B04/B02/B03/B08/B11/B12 are the measured reflectance stats above.
+# ⚠️ B8A/B05/B06/B07 below are PLACEHOLDERS (interpolated red-edge/narrow-NIR);
+#    replace with stats measured on the real 10-band shards before a final run.
+_MEAN_10 = torch.tensor([0.1001, 0.0850, 0.0950, 0.2841, 0.2700, 0.1300, 0.1800, 0.2200, 0.2260, 0.1546])
+_STD_10  = torch.tensor([0.0660, 0.0574, 0.0521, 0.1076, 0.1050, 0.0700, 0.0850, 0.1000, 0.1102, 0.0900])
 
-_NORM_STATS: dict[int, tuple[torch.Tensor, torch.Tensor]] = {4: (_MEAN_4, _STD_4), 6: (_MEAN_6, _STD_6)}
+_NORM_STATS: dict[int, tuple[torch.Tensor, torch.Tensor]] = {
+    4: (_MEAN_4, _STD_4),
+    6: (_MEAN_6, _STD_6),
+    10: (_MEAN_10, _STD_10),
+}
+
+# Reorder raw on-disk bands → TESSERA channel order.
+# On-disk native order of the full S2-L2A shards (from rslearn band_sets,
+# dropping B01/B09) is:  B02 B03 B04 B08 B05 B06 B07 B8A B11 B12  (idx 0…9).
+# TESSERA wants:          B04 B02 B03 B08 B8A B05 B06 B07 B11 B12.
+# ⚠️ Verify the native order with inspect_sample() on the actual shards — if the
+#    export keeps/drops B01/B09 differently the offsets shift.
+TESSERA_BAND_INDICES = [2, 0, 1, 3, 7, 4, 5, 6, 8, 9]
 
 N_MONTHS  = 12
 NATIVE_PX = 256          # 2560 m / 10 m/px

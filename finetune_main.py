@@ -490,6 +490,7 @@ def main():
     dataset = OLMoEarthDataset(
         tar_path=oe_cfg["tar_path"],
         n_bands_per_timestep=oe_cfg.get("n_bands_per_timestep", 4),
+        band_indices=oe_cfg.get("band_indices"),   # e.g. TESSERA_BAND_INDICES for 10-band TESSERA order
         crop_size=d_cfg["crop_size"],
         dn_scale=oe_cfg.get("dn_scale", 10000.0),
         max_missing_frac=oe_cfg.get("max_missing_frac", 0.10),

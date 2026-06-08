@@ -13,11 +13,14 @@ olmoearth:
   # Download: https://hf-mirror.com/datasets/allenai/olmoearth_pretrain_dataset/tree/main/10_sentinel2_l2a_monthly
   tar_path: "/home/baai/mnt/*.tar"
 
-  # 10_sentinel2_l2a_monthly = 10 m bands only: B02 B03 B04 B08
-  # → 4 bands × 12 months = 48 channels per GeoTIFF.
-  # NOTE: B11/B12 (SWIR) live in 20_sentinel2_l2a_monthly (not downloaded yet).
-  #       Download that folder and set n_bands_per_timestep=12 to enable 6-band mode.
-  n_bands_per_timestep: 4
+  # Full 10-band TESSERA mode (requires the full S2-L2A shards, not the 4-band
+  # 10_sentinel2_l2a_monthly folder). On-disk native order is
+  #   B02 B03 B04 B08 B05 B06 B07 B8A B11 B12  → 10 bands × 12 months = 120 ch.
+  # band_indices reorders these into the TESSERA channel order
+  #   B04 B02 B03 B08 B8A B05 B06 B07 B11 B12   (see TESSERA_BAND_INDICES).
+  # ⚠️ Confirm the native order with inspect_sample() on your actual shards first.
+  n_bands_per_timestep: 10
+  band_indices: [2, 0, 1, 3, 7, 4, 5, 6, 8, 9]
 
   # Raw pixel scale: 10000.0 if GeoTIFF stores DN (0-10000), 1.0 if reflectance.
   # Run: python -c "from data_pipeline.olmoearth_dataset import inspect_sample; inspect_sample('<tar_path>')"
@@ -83,9 +86,10 @@ loss:
 # ── Model ────────────────────────────────────────────────────────────────────
 model:
   model_name: vit_large
-  # 4 bands from 10_sentinel2_l2a_monthly: B02 B03 B04 B08
-  # Change to 6 when 20_sentinel2_l2a_monthly is also available.
-  in_chans: 4
+  # 10-band TESSERA mode (must match n_bands_per_timestep / band_indices above).
+  # patch_embed is rebuilt for in_chans channels via Prithvi-style RGB-mean init,
+  # so the pretrained backbone stays valid at fine-tuning step 0.
+  in_chans: 10
   use_doy_encoding: true     # monthly DOY still informative for phenology
   use_rope: true             # checkpoint was trained with RoPE (no pos_embed saved)
   pred_depth: 12
